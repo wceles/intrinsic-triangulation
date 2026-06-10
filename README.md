@@ -35,7 +35,7 @@ The code requires the following Python modules:
 
 Install dependencies using `pip`:
 ```bash
-pip install glfw PyOpenGL potpourri3d numpy scipy
+pip install glfw PyOpenGL PyGLM potpourri3d numpy scipy
 ```
 
 # Running the Examples
