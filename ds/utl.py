@@ -189,7 +189,7 @@ def circumcenter(a, b, c):
   C = [c[0]-a[0],c[1]-a[1]]
   D = 2 * (B[0]*C[1] - B[1]*C[0])
   if D == 0:
-    print(a,b,c)
+    return barycenter(a,b,c)  # degenerate triangle: fallback
   return [
     (C[1]*(B[0]*B[0]+B[1]*B[1]) - B[1]*(C[0]*C[0]+C[1]*C[1]))/D + a[0],
     (B[0]*(C[0]*C[0]+C[1]*C[1]) - C[0]*(B[0]*B[0]+B[1]*B[1]))/D + a[1],

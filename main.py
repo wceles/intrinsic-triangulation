@@ -208,7 +208,7 @@ def pick_triangle (x, y):
   scene.Render(camera)
   glFinish()
   color = glReadPixels(x,y,1,1,GL_RGB,GL_FLOAT)
-  id = (int)(((color[0][0][0] * 255 + color[0][0][1]) * 255 + color[0][0][2]) * 255)
+  id = int(round(((color[0][0][0] * 255 + color[0][0][1]) * 255 + color[0][0][2]) * 255))
   root.SetShader(curr_shader)
   print("id:",id,len(m.T))
   if id < len(m.T):
@@ -345,7 +345,7 @@ def keyboard (win, key, scancode, action, mods):
     x = x * fb_w / wn_w
     y = (wn_h - y) * fb_h / wn_h
     id = pick_triangle(x,y)
-    if id:
+    if id is not None:
       print("begin heat diffusion")
       t0 = glfw.get_time()
       vid = im.HE.H[im.HE.T[id]][0]

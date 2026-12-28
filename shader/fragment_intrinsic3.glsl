@@ -89,7 +89,7 @@ int find_triangle (int te, out vec3 uvw, out vec3 duvwdx, out vec3 duvwdy)
     int e2 = texelFetch(H,h2)[1];
     float l1 = texelFetch(L,e1)[0];
     float l2 = texelFetch(L,e2)[0];
-    float alpha = acos((l0*l0+l1*l1-l2*l2)/(2*l0*l1));
+    float alpha = acos(clamp((l0*l0+l1*l1-l2*l2)/(2*l0*l1),-1.0,1.0));
     //float alpha = get_angle(t,h1);
     float phi1 = phi0 + PI - alpha;
     vec2 v2 = vec2(v1[0] + l1*cos(phi1), v1[1] + l1*sin(phi1));
@@ -108,7 +108,7 @@ int find_triangle (int te, out vec3 uvw, out vec3 duvwdx, out vec3 duvwdy)
     else if (out_v1v2 || !ccw(v2,v0,f.p)) {
       int m2 = mate(h2);
       if (m2!=-1) {   // check if border is crossed unexpectedely
-        float beta = acos((l0*l0+l2*l2-l1*l1)/(2*l0*l2));
+        float beta = acos(clamp((l0*l0+l2*l2-l1*l1)/(2*l0*l2),-1.0,1.0));
         //float beta = get_angle(t,h0);
         v1 = v2;  // v0 remains the same
         l0 = l2;

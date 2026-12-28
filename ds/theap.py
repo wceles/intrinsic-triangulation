@@ -35,9 +35,9 @@ class THeap:
 
   # insert a triangle in the heap if its min angle is less than the limit
   def insert_if (self, t):
+    self.ts[t] += 1   # invalidate previous heap entry even if t has become 'narrow'
     if not self.mesh.t_narrow(t):
       angle = min(self.mesh.t_get_angles(t))
-      self.ts[t] += 1
       if angle < self.amin:
         area = self.mesh.h_area(self.mesh.T[t])
         heapq.heappush(self.heap,(angle,-area,t,angle,self.ts[t]))

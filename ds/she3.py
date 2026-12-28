@@ -93,6 +93,8 @@ class IntrinsicMesh:
   # get vertex angle
   def v_angle (self, v):
     h0 = h = self.V[v]
+    if h0 == -1:
+      return 0  # isolated vertex
     a = 0
     while True:
       a += self.h_angle(h)
@@ -159,9 +161,9 @@ class IntrinsicMesh:
       assert(l0 + l1 > l2)
       assert(l1 + l2 > l0)
       assert(l2 + l0 > l1)
-      a0 = math.acos((l0*l0 + l2*l2 - l1*l1)/(2*l0*l2))
-      a1 = math.acos((l1*l1 + l0*l0 - l2*l2)/(2*l1*l0))
-      a2 = math.acos((l2*l2 + l1*l1 - l0*l0)/(2*l2*l1))
+      a0 = math.acos(utl.clamp((l0*l0 + l2*l2 - l1*l1)/(2*l0*l2),-1,1))
+      a1 = math.acos(utl.clamp((l1*l1 + l0*l0 - l2*l2)/(2*l1*l0),-1,1))
+      a2 = math.acos(utl.clamp((l2*l2 + l1*l1 - l0*l0)/(2*l2*l1),-1,1))
       assert(l0*l0 + l2*l2 - 2*l0*l2 * math.cos(a0) > 0)
       assert(l1*l1 + l0*l0 - 2*l1*l0 * math.cos(a1) > 0)
       assert(l2*l2 + l1*l1 - 2*l2*l1 * math.cos(a2) > 0)
@@ -189,7 +191,7 @@ class IntrinsicMesh:
     for l in self.L:
       if l > lmax:
         lmax = l
-    return l
+    return lmax
 
   # compute center of 3d triangle layout
   # the circumcenter of internal triangles or 
@@ -245,8 +247,10 @@ class IntrinsicMesh:
       done = True
       for i in range(0,n):
         if utl.orient(flist[i],flist[(i+1)%n],v0)/2/utl.distance(flist[i],flist[(i+1)%n]) <= 1e-5:
-          return
+          return False
     # simulate removing halfedges to update sign
+    # (note: with a self-loop edge v->v, the removal order may leave S[te] pointing to
+    # another halfedge that also goes to v; rare case, not handled)
     for h0 in hlist:
       m = self.mate(h0)
       self.update_removal(m)
@@ -259,7 +263,7 @@ class IntrinsicMesh:
       m = self.mate(h)
       self.update_insertion(m)
     # mark modified triangles, if asked
-    if tset:
+    if tset is not None:
       for h in hlist:
         tset[self.H[h][2]] = True
     return True
@@ -413,7 +417,7 @@ class IntrinsicMesh:
     a1 = self.t_opposite_angle(p1)
     l0 = self.L[self.H[p0][1]]
     l1 = self.L[self.H[n1][1]]
-    self.L[e] = math.sqrt(l0*l0 + l1*l1 - 2*l0*l1*math.cos(a0+a1))
+    self.L[e] = math.sqrt(max(0.0, l0*l0 + l1*l1 - 2*l0*l1*math.cos(a0+a1)))  # max: avoids domain error due to rounding
 
     # update topological info
     self.H[h0] = [w0,e,t0,p0]
@@ -491,7 +495,7 @@ class IntrinsicMesh:
         n += 1
         h0 = self.E[e][0]
         h1 = self.E[e][1]
-        if tset:
+        if tset is not None:
           tset[self.H[h0][2]] = True
           tset[self.H[h1][2]] = True
         eset[self.H[self.next(h0)][1]] = True
@@ -815,14 +819,43 @@ class IntrinsicMesh:
     e2 = self.H[h2][1]
     l1 = self.L[e1]
     l2 = self.L[e2]
-    alpha = math.acos((l0*l0+l1*l1-l2*l2)/(2*l0*l1))
+    alpha = math.acos(utl.clamp((l0*l0+l1*l1-l2*l2)/(2*l0*l1),-1,1))
     phi1 = phi0 + math.pi - alpha
     v2 = [v1[0] + l1*math.cos(phi1),
           v1[1] + l1*math.sin(phi1)
         ]
-    beta = math.acos((l0*l0+l2*l2-l1*l1)/(2*l0*l2))
+    beta = math.acos(utl.clamp((l0*l0+l2*l2-l1*l1)/(2*l0*l2),-1,1))
     phi2 = phi0 + beta + math.pi
     return v1,v2,phi1,phi2
+
+  # re-anchor the perimeter trace at an intrinsic vertex that lies exactly on the path
+  # (e.g. the circumcenter of a right extrinsic triangle is the midpoint of its hypotenuse,
+  # so the refinement inserts an intrinsic vertex on the extrinsic edge).
+  # Given a halfedge h0 leaving the vertex (direction phi0), rotate around the vertex until
+  # h0 is the first halfedge clockwise of (or aligned with) the path direction theta, so the
+  # wedge of h0's triangle contains the path (same rule as the supporting halfedge).
+  # Every triangle visited is a candidate for the advancing front.
+  def reanchor_trace (self, front, v0, h0, phi0, theta):
+    def diff (phi):   # phi - theta normalized to (-pi, pi]
+      return (phi - theta + math.pi) % (2*math.pi) - math.pi
+    front.append((v0,h0,phi0))
+    while diff(phi0) > 0:            # rotate clockwise
+      m = self.mate(h0)
+      if m == -1:
+        break
+      h0 = self.next(m)
+      phi0 -= self.h_angle(h0)
+      front.append((v0,h0,phi0))
+    while True:                       # ensure the next counter-clockwise halfedge is strictly beyond theta
+      hn = self.mate(self.previous(h0))
+      if hn == -1:
+        break
+      phin = phi0 + self.h_angle(h0)
+      if diff(phin) > 0:
+        break
+      h0, phi0 = hn, phin
+      front.append((v0,h0,phi0))
+    return h0, phi0
 
   # trace triangle perimeter,
   # while collecting halfedge to an advancing front procedure
@@ -853,21 +886,40 @@ class IntrinsicMesh:
       v0 = ce[i]
       v1 = None
       N = 0
+      anchored = ve[i]    # last vertex where the trace was (re)anchored
+      lpath = utl.distance(to,tp)
+      def on_path (p):    # p on the line to-tp (relative tolerance) and ahead of 'to'
+        return (abs(utl.orient(to,tp,p)) <= 1e-9 * lpath * utl.distance(to,p) and
+                utl.dot(utl.sub(p,to),utl.sub(tp,to)) > 0)
       while True:
         N += 1
         if N == 200:
           print("no convergence: te =",te)
           break
         v1, v2, phi1, phi2 = self.compute_flattern(v0,h0,phi0,v1)
-        # mark triangle as traced
+        # mark triangle as traced (the same triangle may be reached from more than one edge;
+        # without this check it is duplicated in 'trace' and the common subdivision area exceeds the extrinsic one)
         t = self.H[h0][2]
-        trace.append((t,[v0,v1,v2]))
-        mark[t] = te
+        if mark[t] != te:
+          trace.append((t,[v0,v1,v2]))
+          mark[t] = te
         # check if target was reached
         h1 = self.next(h0)
         h2 = self.next(h1)
         if self.H[h1][0] == tv or self.H[h2][0] == tv:
           break
+        # intrinsic vertex exactly on the path: re-anchor the trace at it
+        if self.H[h1][0] != anchored and on_path(v1):
+          anchored = self.H[h1][0]
+          h0, phi0 = self.reanchor_trace(front,v1,h1,phi1,theta)
+          v0 = v1
+          v1 = None
+          continue
+        if self.H[h0][0] != anchored and on_path(v0):
+          anchored = self.H[h0][0]
+          h0, phi0 = self.reanchor_trace(front,v0,h0,phi0,theta)
+          v1 = None
+          continue
         # check if it crosses edge v1-v2
         m1 = self.mate(h1)
         m2 = self.mate(h2)
@@ -953,7 +1005,7 @@ class IntrinsicMesh:
       e2 = self.H[h2][1]
       l1 = self.L[e1]
       l2 = self.L[e2]
-      alpha = math.acos((l0*l0+l1*l1-l2*l2)/(2*l0*l1))
+      alpha = math.acos(utl.clamp((l0*l0+l1*l1-l2*l2)/(2*l0*l1),-1,1))
       phi1 = phi0 + math.pi - alpha
       v2 = [v1[0] + l1*math.cos(phi1),
             v1[1] + l1*math.sin(phi1)
@@ -970,13 +1022,15 @@ class IntrinsicMesh:
       elif (not utl.ccw(v2,v0,p)):
         m2 = self.mate(h2)
         if (m2!=-1):   # check if border is crossed unexpectedely
-          beta = math.acos((l0*l0+l2*l2-l1*l1)/(2*l0*l2))
+          beta = math.acos(utl.clamp((l0*l0+l2*l2-l1*l1)/(2*l0*l2),-1,1))
           v1 = v2  # v0 remains the same
           l0 = l2
           h0 = m2
           phi0 = phi0 + beta
           continue; 
       a = utl.area(v0,v1,v2)
+      if a == 0:   # degenerate triangle: barycentric coordinates undefined
+        return h0, [1/3,1/3,1/3]
       uvw = [0,0,0]
       uvw[0] = utl.area(p,v1,v2) / a
       uvw[1] = utl.area(p,v2,v0) / a
@@ -1028,10 +1082,14 @@ class IntrinsicMesh:
     a = self.t_get_angles(t)
     if min(a) >= amin:
       return
-    h0 = self.T[t]
+    # start the search at the vertex with the largest angle: ensures the direction to the
+    # circumcenter lies within the triangle domain (point_location invariant)
+    h0 = self.t_halfedges(t)[utl.imax(a)]
     v = self.t_flatten(h0)
     c = utl.circumcenter(v[0],v[1],v[2])
     h0, uvw = self.point_location(c,h0,0)
+    if min(uvw) < -TOL:
+      return # point outside the mesh (border crossed): case not handled
     if min(uvw) < TOL:
       if max(uvw) > 1-TOL:
         return # point at a vertex; nothing to do (unexpected)
@@ -1039,9 +1097,10 @@ class IntrinsicMesh:
       h = h0
       for i in range(0,3):
         if uvw[i] < TOL:
-          # vertex on opposite edge
+          # vertex on opposite edge: n goes from vertex i+1 to vertex i+2;
+          # e_refine's parameter is the weight of n's destination
           n = self.next(h)
-          self.e_refine(n,uvw[(i+1)%3],eset,tset)
+          self.e_refine(n,uvw[(i+2)%3],eset,tset)
           break
         h = self.next(h)
     else:
@@ -1233,11 +1292,13 @@ class IntrinsicMesh:
   # compute cotangent wij for Laplacian matrix
   def cot_wij (self, h):
     hb = self.next(h)
+    beta = self.h_angle(hb)
     p = self.previous(h)
     m = self.mate(p)
+    if m == -1:   # border edge: only one triangle contributes
+      return 1/math.tan(beta)
     ha = self.previous(m)
     alpha = self.h_angle(ha)
-    beta = self.h_angle(hb)
     return 1/math.tan(alpha) + 1/math.tan(beta)
 
   # compute Laplacian matrix per triangle
@@ -1396,7 +1457,7 @@ class IntrinsicMesh:
     for i, j in zip(row,col):
       M[i,j] *= -t
     for v in range(len(self.V)):
-      star = self.adj_vh(i)
+      star = self.adj_vh(v)
       Mii = self.cot_area(star)
       M[v,v] = Mii + M[v,v]
     
@@ -1410,7 +1471,7 @@ class IntrinsicMesh:
     h = self.S[he_v]
     theta = self.A[he_v] / THETA
     while h != h_v:
-      theta += self.h_angle / THETA
+      theta += self.h_angle(h) / THETA
       h = self.mate(self.previous(h))
     return theta
 
@@ -1483,13 +1544,14 @@ class IntrinsicMesh:
   def data_transfer (self, solution, f=4.0, use_v=True):
     nv = len(self.V)
     ne = len(self.HE.V)
-    n = f * nv
+    n = int(round(f * nv))
     if use_v:
       nr = n - ne  # number of random points
       points = self.HE.generate_random_points(nr)
       n = (ne + len(points))  # may be a bit more or less
     else:
       points = self.HE.generate_random_points(n)
+      n = len(points)  # may be a bit more or less
     # build incosistent system for least square
     mat = scipy.sparse.lil_matrix((n,ne),dtype='float')
     b = np.zeros(n)

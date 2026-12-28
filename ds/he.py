@@ -90,6 +90,7 @@ class Mesh:
       v = len(self.V)
       self.C.append([x,y,z])
       self.V.append(-1)
+    return v
 
   # sew the data structure considering all the triangles at once
   def sew (self, I):
@@ -116,7 +117,7 @@ class Mesh:
         self.H[T[i][2]][1] = e
         self.H[T[i+1][2]][1] = e
         if i+2 < len(T) and T[i][0] == T[i+2][0] and T[i][1] == T[i+2][1]:
-          raise("More than two uses per edge")
+          raise ValueError("More than two uses per edge")
         i += 2
       else:
         e = len(self.E)
@@ -421,7 +422,7 @@ class Mesh:
     h1 = self.next(h0)
     e0 = self.edgevector(h0)
     e1 = self.edgevector(h1)
-    return utl.length(utl.cross(e0,e1))
+    return utl.length(utl.cross(e0,e1)) / 2
 
   # compute the unit normal vector of a triangle
   def t_normal (self, t):
@@ -443,12 +444,14 @@ class Mesh:
       if h == -1 or h == h0:  
         break
     if h == -1:
-      h = self.next(self.mate(h0))
-      while h != -1:
+      # border vertex: complete the loop clockwise starting from h0
+      m = self.mate(h0)
+      while m != -1:
+        h = self.next(m)
         a = self.h_angle(h)
-        n = self.t_normal(self.H[h][3])
+        n = self.t_normal(self.H[h][2])
         s = utl.add(s,utl.scalar_mult(n,a)) 
-        h = self.next(self.mate(h0))
+        m = self.mate(h)
     return utl.normalize(s)
 
   # return the edge vector associated to he of a triangle

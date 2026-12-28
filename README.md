@@ -29,6 +29,7 @@ The code requires the following Python modules:
 
 - **[OpenGL](https://www.opengl.org/):** Graphics rendering library.
 - **[glfw](https://github.com/glfw/glfw):** Graphical user interface library.
+- **[PyGLM](https://github.com/Zuzu-Typ/PyGLM):** OpenGL mathematics library (vectors, matrices, transforms).
 - **[potpourri3d](https://github.com/nmwsharp/potpourri3d):** Mesh loader for Python.
 - **[numpy](https://numpy.org/):** Numerical array manipulation.
 - **[scipy](https://scipy.org/):** Scientific computation.
@@ -43,7 +44,7 @@ pip install glfw PyOpenGL PyGLM potpourri3d numpy scipy
 The example applications demonstrate the usage of SHE and SHE3. Pass a mesh filename as an argument to run the interactive visualizations:
 ```bash
 python main.py data/rocketship.ply
-python main3.py data/pegaus.obj
+python main3.py data/pegasus.obj
 ```
 
 
@@ -73,4 +74,11 @@ If you use this code for your research, please cite the original publication:
   journal={ACM Transactions on Graphics (TOG)},
   year={2025}
 }
+```
+
+## Tests
+
+Headless tests (no OpenGL required):
+```bash
+python -m pytest tests/ -q    # or: python tests/test_she.py
 ```
